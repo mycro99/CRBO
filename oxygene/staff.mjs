@@ -56,6 +56,11 @@ function setHistory() {
 function render() {
   const loaded = authorized && stock !== undefined && balance !== undefined;
   const initialized = loaded && !!stock && !!balance;
+  const incomplete = loaded && !!stock !== !!balance;
+  const syncAlert = $('stockSyncAlert');
+  syncAlert.hidden = !incomplete || saving;
+  syncAlert.textContent = syncAlert.hidden ? '' :
+    'Une partie du stock n’est pas disponible. Rechargez la page. Si le message revient, prévenez le responsable Firebase.';
   $('dashboard').hidden = !initialized;
   $('setup').hidden = !loaded || !!stock || !!balance;
   if (!authorized) return;
@@ -64,10 +69,7 @@ function render() {
     firstLoad = false;
     status('');
   }
-  if (!initialized) {
-    if (stock || balance) status('Le stock et le solde ne correspondent pas. Prévenez le responsable Firebase.', true);
-    return;
-  }
+  if (!initialized) return;
   for (const key of ['b5', 'b10']) {
     const suffix = key.toUpperCase();
     $('stock' + suffix).textContent = balance[key];
@@ -181,6 +183,7 @@ async function commit(action, source = null) {
     if (session === generation) {
       saving = false;
       controlForms();
+      render();
     }
   }
 }
