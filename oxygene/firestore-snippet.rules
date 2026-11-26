@@ -1,0 +1,67 @@
+// À insérer dans match /databases/{database}/documents, à côté des règles existantes.
+// Les UID staff autorisés sont provisionnés depuis la console Firebase.
+function oxygenStaff() {
+  return request.auth != null &&
+    get(/databases/$(database)/documents/crboOxygenStaff/$(request.auth.uid)).data.enabled == true;
+}
+function oxygenQuantities(data) {
+  return data.b5 is int && data.b5 >= 0 && data.b5 <= 10 &&
+    data.b10 is int && data.b10 >= 0 && data.b10 <= 10 &&
+    data.b5 + data.b10 > 0;
+}
+function oxygenBalanceShape(data) {
+  return data.keys().hasAll(['b5', 'b10', 'lastWithdrawal']) &&
+    data.keys().hasOnly(['b5', 'b10', 'lastWithdrawal']) &&
+    data.b5 is int && data.b10 is int && data.lastWithdrawal is string;
+}
+function oxygenId(id) {
+  return id.matches('^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$');
+}
+function oxygenRecorded(id) {
+  let path = /databases/$(database)/documents/crboOxygenBalance/centre;
+  return get(path).data.lastWithdrawal != id && getAfter(path).data.lastWithdrawal == id;
+}
+function oxygenValidDebit(id, before, after) {
+  let receipt = /databases/$(database)/documents/crboOxygenReceipts/$(id);
+  let withdrawal = /databases/$(database)/documents/crboOxygenWithdrawals/$(id);
+  return oxygenId(id) && !exists(receipt) && !exists(withdrawal) &&
+    existsAfter(receipt) && existsAfter(withdrawal) &&
+    after.b5 == before.b5 - getAfter(receipt).data.b5 &&
+    after.b10 == before.b10 - getAfter(receipt).data.b10;
+}
+
+match /crboOxygenStaff/{uid} {
+  allow get: if request.auth != null && request.auth.uid == uid;
+}
+match /crboOxygenStock/centre {
+  allow get, create, update: if oxygenStaff();
+}
+match /crboOxygenActions/{id} {
+  allow read, create: if oxygenStaff();
+}
+match /crboOxygenBalance/centre {
+  allow get: if true;
+  allow create: if oxygenStaff() && oxygenBalanceShape(request.resource.data);
+  allow update: if oxygenBalanceShape(request.resource.data) && (
+    (oxygenStaff() && request.resource.data.lastWithdrawal == resource.data.lastWithdrawal) ||
+    oxygenValidDebit(request.resource.data.lastWithdrawal, resource.data, request.resource.data)
+  );
+}
+match /crboOxygenReceipts/{id} {
+  // Relecture d'un reçu au seul moyen de son ID : aucun nom ni secret dans ce document.
+  allow get: if oxygenId(id);
+  allow create: if oxygenId(id) && oxygenQuantities(request.resource.data) &&
+    request.resource.data.keys().hasOnly(['b5', 'b10']) && oxygenRecorded(id);
+}
+match /crboOxygenWithdrawals/{id} {
+  allow read: if oxygenStaff();
+  allow create: if oxygenId(id) && oxygenRecorded(id) &&
+    request.resource.data.keys().hasOnly(['b5', 'b10', 'name', 'token', 'createdAt']) &&
+    oxygenQuantities(request.resource.data) &&
+    request.resource.data.name is string && request.resource.data.name.size() > 0 &&
+    request.resource.data.name.size() <= 80 && request.resource.data.createdAt == request.time &&
+    request.resource.data.token is string && request.resource.data.token.matches('^[0-9a-f]{32}$') &&
+    request.resource.data.token == get(/databases/$(database)/documents/crboOxygenStock/centre).data.token &&
+    getAfter(/databases/$(database)/documents/crboOxygenReceipts/$(id)).data.b5 == request.resource.data.b5 &&
+    getAfter(/databases/$(database)/documents/crboOxygenReceipts/$(id)).data.b10 == request.resource.data.b10;
+}

@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex"><title>Gestion O₂ — CRBO</title>
+  <link rel="stylesheet" href="oxygen.css">
+</head>
+<body><main>
+  <header><a href="../staff.html">← Espace Staff</a><p class="kicker">CS Oupeye · Logistique</p><h1>Gestion O₂</h1><p>Suivi des bouteilles pleines B5 et B10 de la réserve.</p></header>
+  <p class="notice" id="status" role="status">Vérification de l’accès Staff…</p>
+  <p><button id="retryAction" type="button" hidden>Réessayer la même action</button></p>
+  <p id="login" hidden><a class="button" href="../index.html">Se connecter via l’accueil</a></p>
+  <section id="setup" hidden>
+    <h2>Enregistrer le stock initial</h2><p>Comptez les bouteilles pleines présentes dans la réserve. Le QR des retraits sera généré après cet enregistrement.</p>
+    <form id="setupForm">
+      <div class="quantities"><label>B5<input name="b5" type="number" inputmode="numeric" min="0" max="9999" value="0" required></label><label>B10<input name="b10" type="number" inputmode="numeric" min="0" max="9999" value="0" required></label></div>
+      <button>Enregistrer le stock initial</button>
+    </form>
+  </section>
+  <div id="dashboard" hidden>
+    <section aria-labelledby="stockTitle">
+      <h2 id="stockTitle">Bouteilles en réserve</h2>
+      <div class="cols">
+        <div class="stock"><h3>B5</h3><strong id="stockB5">—</strong><span id="orderB5">—</span></div>
+        <div class="stock"><h3>B10</h3><strong id="stockB10">—</strong><span id="orderB10">—</span></div>
+      </div>
+      <p class="notice" id="stockAlert" role="status"></p>
+    </section>
+    <section aria-labelledby="actionTitle">
+      <h2 id="actionTitle">Commandes et réceptions</h2>
+      <form id="actionForm">
+        <label>Action<select name="kind"><option value="order">Ajouter une commande</option><option value="receive">Confirmer une réception</option><option value="cancel">Annuler un restant à recevoir</option><option value="correction">Corriger le stock</option></select></label>
+        <p id="hint" class="muted"></p>
+        <div class="quantities"><label>Quantité B5<input name="b5" type="number" inputmode="numeric" value="0" min="0" max="9999" required></label><label>Quantité B10<input name="b10" type="number" inputmode="numeric" value="0" min="0" max="9999" required></label></div>
+        <label id="noteLabel" hidden>Motif de la correction<input name="note" type="text" maxlength="150"></label>
+        <button id="actionButton">Enregistrer la commande</button>
+      </form>
+    </section>
+    <details class="panel" id="qrPanel"><summary>QR code des retraits</summary>
+      <div class="qr-wrap"><p class="kicker">CS Oupeye · Réserve O₂</p><h2>Vous prenez une bouteille d’oxygène ?</h2>
+        <p>Scannez ce QR code et indiquez les quantités de B5 et B10 prises dans la réserve.</p>
+        <img id="qrImage" alt="QR code du formulaire de retrait des bouteilles d’oxygène">
+        <div class="actions"><button id="printQr" type="button">Imprimer le QR code</button><a class="button" id="openForm" target="_blank" rel="noopener noreferrer">Ouvrir le formulaire</a><button class="secondary" id="rotateQr" type="button">Remplacer le QR</button></div>
+      </div>
+    </details>
+    <section aria-labelledby="historyTitle"><h2 id="historyTitle">Derniers mouvements</h2>
+      <p class="muted" id="historyState"></p>
+      <div class="table-wrap"><table><thead><tr><th>Date</th><th>Mouvement</th><th>B5</th><th>B10</th><th>Par / motif</th></tr></thead><tbody id="history"></tbody></table></div>
+    </section>
+  </div>
+</main><script type="module" src="staff.mjs"></script></body>
+</html>

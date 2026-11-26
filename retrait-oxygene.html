@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="robots" content="noindex"><meta name="referrer" content="no-referrer">
+  <title>Retrait de bouteilles O₂ — CRBO</title><link rel="stylesheet" href="oxygene/oxygen.css">
+</head>
+<body class="public"><main>
+  <header><p class="kicker">CS Oupeye · Réserve O₂</p><h1>Retrait de bouteilles O₂</h1><p>Indiquez uniquement les bouteilles pleines que vous venez de prendre dans la réserve.</p></header>
+  <p class="notice" id="status" role="status">Chargement du formulaire…</p>
+  <section id="stock" hidden aria-label="Stock affiché">
+    <h2>Bouteilles pleines restantes</h2><div class="cols"><div class="stock">B5<strong id="stockB5">—</strong></div><div class="stock">B10<strong id="stockB10">—</strong></div></div>
+    <p class="muted" id="stockNote" role="status"></p>
+  </section>
+  <section id="entry" hidden aria-label="Déclarer un retrait">
+    <form id="withdrawForm">
+      <label>Votre nom<input name="name" maxlength="80" autocomplete="name" required></label>
+      <div class="quantities"><label>Nombre de B5<input name="b5" type="number" min="0" max="10" value="0" inputmode="numeric" required></label>
+        <label>Nombre de B10<input name="b10" type="number" min="0" max="10" value="0" inputmode="numeric" required></label></div>
+      <button id="submit">Confirmer le retrait</button>
+    </form>
+  </section>
+  <section id="success" hidden><h2>Retrait enregistré</h2><p id="summary"></p><button class="secondary" id="again" type="button">Déclarer un autre retrait</button></section>
+</main><script type="module" src="oxygene/withdraw.mjs"></script></body>
+</html>
