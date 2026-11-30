@@ -196,7 +196,7 @@ function fakeDatabase(records, failSave) {
 }
 
 async function browser({ type = 'tenues', name = 'Kévin Leruth', date = '2026-10-09', ready = true,
-  networkError = false, action = 'send', photos, photoReady = true, failPost = false,
+  networkError = false, action = 'send', photos, photoReady = true, failPost = false, dropFirstPost = false, firstReceiptNetworkError = false,
   receipt = 'sent', stored = false, queueReady = true, records = new Map(), failSave = false, submit = true } = {}) {
   function element() {
     return { textContent: '', children: [], style: {}, listeners: {},
@@ -210,16 +210,16 @@ async function browser({ type = 'tenues', name = 'Kévin Leruth', date = '2026-1
     date: { value: date, focus() {} }, actionStatus: element(),
     pdfButton: { textContent: 'Télécharger' }, emailButton: { textContent: 'Envoyer' }
   };
-  let built = 0, downloaded = 0, payload, probes = 0, released = 0, posts = 0, uuid = 0, time = Date.now();
-  const receivedIds = new Set();
+  let reads = 0, built = 0, downloaded = 0, payload, probes = 0, released = 0, posts = 0, uuid = 0, time = Date.now();
+  const receivedIds = new Set(), postedIds = [];
   const created = [];
   class Clock extends Date { static now() { time += 10000; return time; } }
   const context = {
     document: { readyState: 'loading', addEventListener() {}, getElementById: id => elements[id],
       createElement: () => { const item = element(); created.push(item); return item; } },
     console: { error() {} }, URL, Blob, indexedDB: fakeDatabase(records, failSave),
-    Uint8Array, Date: Clock, Math, Error, AbortController,
-    setTimeout: (fn, ms) => ms === 1500 ? setTimeout(fn, 0) : setTimeout(fn, ms), clearTimeout,
+    Uint8Array, Date: Clock, Math, Error, TypeError, AbortController,
+    setTimeout: (fn, ms) => ms < 12000 ? setTimeout(fn, 0) : setTimeout(fn, ms), clearTimeout,
     window: { location: { pathname: '/test' }, btoa: value => Buffer.from(value, 'binary').toString('base64'),
       atob: value => Buffer.from(value, 'base64').toString('binary'), crypto: { randomUUID: () => 'test-uuid-1234567890123456789-' + ++uuid } },
     fetch: async (url, options) => {
@@ -227,6 +227,7 @@ async function browser({ type = 'tenues', name = 'Kévin Leruth', date = '2026-1
       assert.equal(options.credentials, 'omit');
       if (!options.method) {
         if (new URL(url).searchParams.has('receipt')) {
+          if (++reads === 1 && firstReceiptNetworkError) throw new TypeError('Load failed');
           const known = receivedIds.has(new URL(url).searchParams.get('receipt'));
           return { ok: true, json: async () => ({ ok: true, stored: known && stored, state: known ? receipt : 'missing', error: receipt === 'failed' ? 'Quota épuisé' : undefined }) };
         }
@@ -235,6 +236,8 @@ async function browser({ type = 'tenues', name = 'Kévin Leruth', date = '2026-1
           supportedTypes: ['ambulance','tpmr','fit','peremption','tenues'], photoAttachments: photoReady }) };
       }
       posts++;
+      postedIds.push(JSON.parse(options.body).requestId);
+      if (dropFirstPost && posts === 1) return {};
       if (failPost) throw new Error('Transmission interrompue');
       assert.equal(options.mode, 'no-cors');
       assert.equal(records.has(JSON.parse(options.body).requestId), true, 'la copie doit être validée avant le POST');
@@ -252,7 +255,7 @@ async function browser({ type = 'tenues', name = 'Kévin Leruth', date = '2026-1
       return { save: () => downloaded++, output: () => ({ size: 5, arrayBuffer: async () => Uint8Array.from([37, 80, 68, 70, 45]).buffer }) };
     }
   });
-  return { built, downloaded, payload, probes, elements, released, records, created, context, posts, receivedIds };
+  return { built, downloaded, payload, probes, elements, released, records, created, context, posts, receivedIds, postedIds };
 }
 
 test('old deployment blocks POST but preserves a complete local copy', async () => {
@@ -303,6 +306,7 @@ test('opaque response without receipt is not success; PDF and photos survive rel
   const records = new Map();
   const attempt = await browser({ type: 'ambulance', receipt: 'missing', records, photos: [photo] });
   assert.equal(attempt.records.size, 1);
+  assert.equal(attempt.posts, 2, 'maximum deux tentatives');
   assert.match(attempt.elements.actionStatus.textContent, /Envoi non confirmé/);
   const id = [...records.keys()][0];
   const retry = await browser({ records });
@@ -314,10 +318,19 @@ test('opaque response without receipt is not success; PDF and photos survive rel
   assert.equal(id, attempt.payload.requestId);
 });
 
+test('a missing deposit is retried once with the same ID; a temporary receipt error is recovered', async () => {
+  const recovered = await browser({ type: 'ambulance', dropFirstPost: true, firstReceiptNetworkError: true });
+  assert.equal(recovered.posts, 2);
+  assert.equal(recovered.postedIds[0], recovered.postedIds[1]);
+  assert.match(recovered.elements.actionStatus.textContent, /Envoi confirmé/);
+  assert.equal(recovered.records.size, 0);
+});
+
 test('explicit refusal and uncertain send keep backup and show no success', async () => {
   for (const receipt of ['failed', 'review', 'sending']) {
     const result = await browser({ receipt });
     assert.equal(result.records.size, 1);
+    assert.equal(result.posts, 1, 'aucune relance sur refus ou envoi incertain');
     assert.doesNotMatch(result.elements.actionStatus.textContent, /Envoi confirmé/);
     if (receipt === 'failed') assert.match(result.elements.actionStatus.textContent, /Quota épuisé/);
   }

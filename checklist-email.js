@@ -123,41 +123,93 @@
     return false;
   }
 
-  async function transmit(record) {
-    await requireService(record);
-    const previous = await getService({ receipt: record.requestId });
-    // Une erreur connue avant MailApp peut être réessayée ; un envoi incertain reste bloqué.
-    if (previous.stored === true || previous.state === "sent" || previous.state === "review") {
-      await finishReceipt(record, previous);
-      return;
+  const LOCAL_RECOVERY = "Le PDF et les éventuelles photos restent sur cet appareil. Utilisez « Vérifier / réessayer ».";
+  const pause = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+  async function postDocument(record, retry) {
+    setStatus(retry ? "Aucune trace sur Drive. Nouvelle tentative avec le même document…" : "Transmission du document et des photos…");
+    const controller = new AbortController();
+    const timeout = setTimeout(function () { controller.abort(); }, 45000);
+    try {
+      await fetch(WEB_APP_URL, {
+        method: "POST", mode: "no-cors", credentials: "omit", signal: controller.signal,
+        headers: { "Content-Type": "text/plain;charset=utf-8" },
+        body: JSON.stringify(record)
+      });
+      // Une réponse opaque ne confirme ni la sauvegarde ni l’envoi.
+      return "";
+    } catch (error) {
+      return controller.signal.aborted ? "Délai de transmission dépassé." : "La connexion a échoué pendant la transmission.";
+    } finally { clearTimeout(timeout); }
+  }
+
+  async function preflight(check, step) {
+    try {
+      return await check();
+    } catch (error) {
+      if (!(error instanceof TypeError) && error.name !== "AbortError") {
+        throw new Error(step + " : " + error.message);
+      }
     }
+    await pause(1200);
+    try {
+      return await check();
+    } catch (error) {
+      const reason = error.name === "AbortError" ? "pas de réponse à temps" :
+        error instanceof TypeError ? "réponse inaccessible depuis cet appareil" : error.message;
+      throw new Error(step + " : " + reason + ". " + LOCAL_RECOVERY);
+    }
+  }
+
+  async function transmit(record) {
+    await preflight(() => requireService(record), "Vérification du service d’envoi");
+    const readReceipt = () => getService({ receipt: record.requestId });
+    const previous = await preflight(readReceipt, "Vérification avant dépôt");
+    if (previous.state !== "failed" && await finishReceipt(record, previous)) return;
     if (Date.now() - record.savedAt > 29 * 86400000) {
       throw new Error("Cette copie a plus de 29 jours : vérifiez les anciens envois avant de la renvoyer. Son PDF reste téléchargeable.");
     }
-    if (previous.state === "missing" || previous.state === "failed") {
-      setStatus("Transmission du document et des photos…");
-      const controller = new AbortController();
-      const timeout = setTimeout(function () { controller.abort(); }, 45000);
-      try {
-        await fetch(WEB_APP_URL, {
-          method: "POST", mode: "no-cors", credentials: "omit", signal: controller.signal,
-          headers: { "Content-Type": "text/plain;charset=utf-8" },
-          body: JSON.stringify(record)
-        });
-      } catch (_) {
-        // Une coupure ne prouve pas que MailApp n’a pas travaillé : chercher le reçu.
-      } finally { clearTimeout(timeout); }
-    } else if (previous.state !== "sending") {
-      throw new Error("État d’envoi inconnu. La copie est conservée ; aucun renvoi lancé.");
+
+    // Seulement deux dépôts possibles, toujours avec l’identifiant déjà sauvegardé.
+    // Si Google a un dossier ou un reçu, le verrou serveur empêche un doublon.
+    const mayPost = previous.stored !== true && ["missing", "failed"].includes(previous.state);
+    if (!mayPost && previous.state !== "sending") {
+      throw new Error("État d’envoi inconnu. " + LOCAL_RECOVERY);
     }
-    setStatus("Attendez le message de confirmation avant de quitter la checklist.");
-    const deadline = Date.now() + 45000;
+    let postIssue = mayPost ? await postDocument(record, false) : "";
+    let mayRetry = mayPost;
+    let misses = 0;
+    let lastCheck = "";
+    let deadline = Date.now() + 45000;
+    setStatus("Vérification de la sauvegarde sur Drive…");
     while (Date.now() < deadline) {
-      const receipt = await getService({ receipt: record.requestId });
-      if (await finishReceipt(record, receipt)) return;
-      await new Promise(function (resolve) { setTimeout(resolve, 1500); });
+      let receipt;
+      try {
+        receipt = await readReceipt();
+      } catch (error) {
+        misses = 0;
+        lastCheck = error.name === "AbortError" ? "Google n’a pas répondu à temps lors de la vérification du dépôt."
+          : "Impossible de lire la confirmation du dépôt sur Drive.";
+      }
+      if (receipt) {
+        if (await finishReceipt(record, receipt)) return;
+        const missing = receipt.state === "missing" && receipt.stored === false;
+        if (!missing) mayRetry = false;
+        misses = missing ? misses + 1 : 0;
+        lastCheck = missing ? "Google ne trouve pas le document sur Drive."
+          : receipt.state === "sending" ? "Google indique que l’envoi est encore en cours."
+          : "État du dépôt non reconnu.";
+        if (mayRetry && misses === 2) {
+          mayRetry = false;
+          postIssue = await postDocument(record, true);
+          misses = 0;
+          deadline = Date.now() + 45000;
+          setStatus("Vérification de la sauvegarde après la deuxième tentative…");
+        }
+      }
+      if (Date.now() < deadline) await pause(2500);
     }
-    throw new Error("Envoi non confirmé. Le PDF et les photos restent sauvegardés sur cet appareil. Utilisez « Vérifier / réessayer » ; ne recréez pas la checklist.");
+    throw new Error(["Envoi non confirmé.", postIssue, lastCheck, LOCAL_RECOVERY].filter(Boolean).join(" "));
   }
 
   async function sendPdf(pdf, type, photos) {
@@ -275,6 +327,7 @@
     try {
       if (action === "send") {
         const existing = (await outbox("getAll")).some(function (record) { return record.path === window.location.pathname && !record.serverAccepted; });
+        if (existing && pendingPanel) pendingPanel.open = true;
         if (existing) throw new Error("Un document attend déjà confirmation. Utilisez « Vérifier / réessayer » pour ce document avant de créer un nouvel envoi.");
       }
       const photos = [];
@@ -299,6 +352,7 @@
       }
     } catch (error) {
       console.error("Erreur PDF ou envoi :", error);
+      if (action === "send" && pendingPanel) pendingPanel.open = true;
       setStatus(error && error.message ? error.message : "Impossible de traiter la checklist. Veuillez réessayer.", "error");
     } finally {
       if (photoSelection) photoSelection.release();
