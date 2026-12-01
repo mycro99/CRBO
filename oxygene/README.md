@@ -13,6 +13,10 @@ Aucun déclencheur, Apps Script ou Cloud Function à configurer. Cette page util
 
 ## Fonctionnement
 
+- Pour un stock déjà existant, régler le point de départ via **Compter les bouteilles couchées** : saisir le nombre physique déjà couché par format, y compris zéro. Le stock plein, les commandes et les anciens mouvements ne sont pas modifiés.
+- Chaque retrait QR diminue les pleines et augmente les couchées du même format. Chaque réception diminue les couchées du nombre reçu, jusqu’à zéro. Une correction des pleines ne change pas les couchées. En cas d’écart, utiliser de nouveau le comptage des couchées.
+- Le repère des couchées est stocké dans le document Staff existant. Les règles Firebase, le formulaire public et le QR imprimé restent compatibles.
+
 - Ajouter une commande augmente uniquement le restant à recevoir. Une nouvelle commande peut s’ajouter à l’ancienne. Une réception augmente le stock et réduit le restant, sans pouvoir dépasser la quantité en commande. Une annulation ne change que le restant.
 - Un retrait décrémente le solde et écrit le mouvement dans une seule transaction. Le même identifiant sert à vérifier une tentative incertaine et empêche le double débit tant que le retrait en attente est conservé sur l’onglet. La connexion est nécessaire pour confirmer l’enregistrement. Un solde négatif indique un écart à vérifier ; il ne fait pas disparaître le signalement du retrait.
 - Le solde public contient les deux quantités et l’identifiant opaque du dernier retrait. Les reçus ne contiennent que les quantités, sont accessibles à l’unité par identifiant, et ne peuvent pas être listés. Les noms, les dates, les commandes, le code du QR et l’historique restent dans les documents réservés au Staff autorisé.

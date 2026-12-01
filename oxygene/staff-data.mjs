@@ -1,8 +1,8 @@
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/9.6.8/firebase-app.js';
 import { getAuth, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/9.6.8/firebase-auth.js';
-import { getFirestore, doc, collection, onSnapshot, query, orderBy, limit, runTransaction, serverTimestamp, getDocFromServer } from 'https://www.gstatic.com/firebasejs/9.6.8/firebase-firestore.js';
+import { getFirestore, doc, collection, onSnapshot, onSnapshotsInSync, query, orderBy, limit, runTransaction, serverTimestamp, getDocFromServer } from 'https://www.gstatic.com/firebasejs/9.6.8/firebase-firestore.js';
 import { firebaseConfig } from './firebase-config.mjs';
-import { applyOperation, STOCK_PATH, BALANCE_PATH, WITHDRAWALS, ACTIONS } from './core.mjs';
+import { applyOperation, STOCK_PATH, BALANCE_PATH, WITHDRAWALS, ACTIONS } from './core.mjs?v=3';
 
 const app = initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -11,6 +11,7 @@ const stock = doc(db, STOCK_PATH), balance = doc(db, BALANCE_PATH);
 const options = { includeMetadataChanges: true };
 
 export const watchAuth = handler => onAuthStateChanged(auth, handler);
+export const watchInSync = handler => onSnapshotsInSync(db, handler);
 export const verifyStaff = async uid => (await getDocFromServer(doc(db, 'crboOxygenStaff', uid))).data()?.enabled === true;
 export function watchStock(next, error) {
   return onSnapshot(stock, options, next, error);

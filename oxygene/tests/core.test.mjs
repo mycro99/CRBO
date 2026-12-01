@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { applyOperation, withdrawal, subtractWithdrawal } from '../core.mjs';
+import { applyOperation, emptyCounts, withdrawal, subtractWithdrawal } from '../core.mjs';
 import { qrSvg } from '../qr-render.mjs';
 
 const token = 'a'.repeat(32);
@@ -37,4 +37,39 @@ test('le QR est rendu sans contenir de requête vers un service de génération'
   assert.match(svg, /^<svg[^>]+viewBox="0 0 45 45"/);
   assert.match(svg, /<path d="M\d+ \d+h1v1h-1z/);
   assert.notEqual(svg, qrSvg(link.replace(/a+$/, 'b'.repeat(32))));
+});
+
+test('les couchées suivent les retraits par format, les réceptions partielles et les corrections', () => {
+  const count = emptyCounts;
+  const previous = { token, ordered: { b5: 0, b10: 0 } };
+  const full = { b5: 5, b10: 4, lastWithdrawal: '' };
+  assert.equal(count(previous, full), null, 'ne pas inventer le solde de bouteilles déjà couchées');
+  const baseline = applyOperation(previous, full, { kind: 'countEmpties', b5: 1, b10: 2 });
+  assert.equal(baseline.balance, undefined, 'le comptage ne change pas les pleines');
+  assert.deepEqual(count(baseline.state, full), { b5: 1, b10: 2 });
+  const afterQR = subtractWithdrawal(full, { b5: 2, b10: 1 }, 'qr');
+  assert.deepEqual(count(baseline.state, afterQR), { b5: 3, b10: 3 });
+
+  const order = applyOperation(baseline.state, afterQR, { kind: 'order', b5: 6, b10: 3 });
+  assert.deepEqual(count(order.state, afterQR), { b5: 3, b10: 3 });
+  const partial = applyOperation(order.state, afterQR, { kind: 'receive', b5: 2, b10: 3 });
+  assert.deepEqual(partial.state.ordered, { b5: 4, b10: 0 });
+  assert.deepEqual(partial.balance, { b5: 5, b10: 6, lastWithdrawal: 'qr' });
+  assert.deepEqual(count(partial.state, partial.balance), { b5: 1, b10: 0 });
+
+  const surplus = applyOperation(partial.state, partial.balance, { kind: 'receive', b5: 3, b10: 0 });
+  assert.deepEqual(surplus.state.ordered, { b5: 1, b10: 0 });
+  assert.deepEqual(count(surplus.state, surplus.balance), { b5: 0, b10: 0 });
+  const nextQR = subtractWithdrawal(surplus.balance, { b5: 1, b10: 0 }, 'qr2');
+  assert.deepEqual(count(surplus.state, nextQR), { b5: 1, b10: 0 }, 'pas de dette après une réception excédentaire');
+  const correction = applyOperation(surplus.state, nextQR, { kind: 'correction', b5: -2, b10: 1 });
+  assert.deepEqual(count(correction.state, correction.balance), { b5: 1, b10: 0 });
+  const recount = applyOperation(correction.state, correction.balance, { kind: 'countEmpties', b5: 0, b10: 0 });
+  assert.deepEqual(count(recount.state, correction.balance), { b5: 0, b10: 0 });
+  assert.deepEqual(recount.state.ordered, { b5: 1, b10: 0 });
+});
+
+test('le nouveau stock commence à zéro bouteille couchée', () => {
+  const { state, balance } = applyOperation(null, null, { kind: 'init', token, b5: 5, b10: 2 });
+  assert.deepEqual(emptyCounts(state, balance), { b5: 0, b10: 0 });
 });

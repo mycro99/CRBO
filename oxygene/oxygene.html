@@ -22,15 +22,18 @@
     <section aria-labelledby="stockTitle">
       <h2 id="stockTitle">Bouteilles en réserve</h2>
       <div class="cols">
-        <div class="stock"><h3>B5</h3><strong id="stockB5">—</strong><span id="orderB5">—</span></div>
-        <div class="stock"><h3>B10</h3><strong id="stockB10">—</strong><span id="orderB10">—</span></div>
+        <div class="stock"><h3>B5 pleines</h3><strong id="stockB5">—</strong><span id="orderB5">—</span></div>
+        <div class="stock"><h3>B10 pleines</h3><strong id="stockB10">—</strong><span id="orderB10">—</span></div>
+        <div class="stock" style="background:#fff1d2"><h3>B5 couchées</h3><strong id="emptyB5">—</strong><span>Remplacées, à reprendre</span></div>
+        <div class="stock" style="background:#fff1d2"><h3>B10 couchées</h3><strong id="emptyB10">—</strong><span>Remplacées, à reprendre</span></div>
       </div>
+      <p class="notice" id="emptySetup" role="status" hidden>Pour démarrer le suivi, comptez les bouteilles déjà couchées et enregistrez-les via l’action « Compter les bouteilles couchées » ci-dessous. Indiquez 0 si le compte est nul.</p>
       <p class="notice" id="stockAlert" role="status"></p>
     </section>
     <section aria-labelledby="actionTitle">
       <h2 id="actionTitle">Commandes et réceptions</h2>
       <form id="actionForm">
-        <label>Action<select name="kind"><option value="order">Ajouter une commande</option><option value="receive">Confirmer une réception</option><option value="cancel">Annuler un restant à recevoir</option><option value="correction">Corriger le stock</option></select></label>
+        <label>Action<select name="kind"><option value="order">Ajouter une commande</option><option value="receive">Confirmer une réception</option><option value="cancel">Annuler un restant à recevoir</option><option value="correction">Corriger le stock</option><option value="countEmpties">Compter les bouteilles couchées</option></select></label>
         <p id="hint" class="muted"></p>
         <div class="quantities"><label>Quantité B5<input name="b5" type="number" inputmode="numeric" value="0" min="0" max="9999" required></label><label>Quantité B10<input name="b10" type="number" inputmode="numeric" value="0" min="0" max="9999" required></label></div>
         <label id="noteLabel" hidden>Motif de la correction<input name="note" type="text" maxlength="150"></label>
@@ -49,5 +52,5 @@
       <div class="table-wrap"><table><thead><tr><th>Date</th><th>Mouvement</th><th>B5</th><th>B10</th><th>Par / motif</th></tr></thead><tbody id="history"></tbody></table></div>
     </section>
   </div>
-</main><script type="module" src="staff.mjs?v=2"></script></body>
+</main><script type="module" src="staff.mjs?v=3"></script></body>
 </html>

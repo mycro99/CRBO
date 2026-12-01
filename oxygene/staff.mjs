@@ -1,19 +1,21 @@
-import { amountsFor, FORM_PATH } from './core.mjs';
-import { watchAuth, verifyStaff, watchStock, watchBalance, watchHistory, recordAction } from './staff-data.mjs';
+import { amountsFor, emptyCounts, FORM_PATH } from './core.mjs?v=3';
+import { watchAuth, verifyStaff, watchStock, watchBalance, watchInSync, watchHistory, recordAction } from './staff-data.mjs?v=3';
 import { qrSvg } from './qr-render.mjs';
 
 const $ = id => document.getElementById(id);
 const setup = $('setupForm'), form = $('actionForm');
 const messages = {
   init: 'Stock initial enregistré.', order: 'Commande ajoutée.', receive: 'Réception enregistrée et stock mis à jour.',
-  cancel: 'Restant à recevoir annulé.', correction: 'Correction de stock enregistrée.', rotate: 'QR remplacé. Imprimez le nouveau.'
+  cancel: 'Restant à recevoir annulé.', correction: 'Correction de stock enregistrée.', rotate: 'QR remplacé. Imprimez le nouveau.',
+  countEmpties: 'Comptage des bouteilles couchées enregistré.'
 };
-const labels = { init: 'Stock initial', order: 'Commande', receive: 'Réception', withdrawal: 'Retrait', cancel: 'Annulation', correction: 'Correction', rotate: 'QR remplacé' };
+const labels = { init: 'Stock initial', order: 'Commande', receive: 'Réception', withdrawal: 'Retrait', cancel: 'Annulation', correction: 'Correction', rotate: 'QR remplacé', countEmpties: 'Comptage des couchées' };
 const hints = {
   order: ['Enregistrer la commande', 'Les quantités passent en « À recevoir ». Le stock disponible ne change pas.'],
-  receive: ['Confirmer la réception', 'Indiquez les quantités réellement reçues. Une réception partielle laisse le reste en attente.'],
+  receive: ['Confirmer la réception', 'Les quantités reçues augmentent les pleines et réduisent les couchées du même format, jusqu’à zéro. Le reste de la commande reste à recevoir.'],
   cancel: ['Annuler les quantités', 'Le restant à recevoir sera réduit sans changer le stock.'],
-  correction: ['Enregistrer la correction', 'Indiquez un écart : par exemple +2 (saisir 2) ou −2 bouteilles.']
+  correction: ['Enregistrer la correction', 'Indiquez l’écart de bouteilles pleines, par exemple 2 ou −2. Les couchées ne changent pas.'],
+  countEmpties: ['Enregistrer le comptage', 'Saisissez le nombre réel de B5 et de B10 couchées, même si les deux sont à zéro. Les pleines et les commandes ne changent pas.']
 };
 const formatDate = new Intl.DateTimeFormat('fr-BE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Brussels' });
 let subscriptions = [], generation = 0, stock, balance, qrToken, qrUrl, saving = false, queued, history = {}, firstLoad = true, authorized = false;
@@ -70,11 +72,14 @@ function render() {
     status('');
   }
   if (!initialized) return;
+  const empties = emptyCounts(stock, balance);
+  $('emptySetup').hidden = !!empties;
   for (const key of ['b5', 'b10']) {
     const suffix = key.toUpperCase();
     $('stock' + suffix).textContent = balance[key];
     $('stock' + suffix).classList.toggle('negative', balance[key] < 0);
     $('order' + suffix).textContent = `À recevoir : ${stock.ordered[key]}`;
+    $('empty' + suffix).textContent = empties ? empties[key] : '—';
   }
   $('stockAlert').textContent = balance.b5 < 0 || balance.b10 < 0
     ? 'Le solde est négatif. Vérifiez le stock physique et enregistrez une correction si nécessaire.' : '';
@@ -123,11 +128,11 @@ watchAuth(async user => {
     const current = (snapshot, setter) => {
       if (session !== generation || snapshot.metadata.fromCache) return;
       setter(snapshot.exists() ? snapshot.data() : null);
-      render();
     };
     subscriptions = [
       watchStock(s => current(s, v => { stock = v; }), accessError),
       watchBalance(s => current(s, v => { balance = v; }), accessError),
+      watchInSync(() => { if (session === generation) render(); }),
       ...['staff', 'withdrawal'].map(kind => watchHistory(kind, snapshot => {
         if (session !== generation || snapshot.metadata.fromCache) return;
         history[kind] = snapshot.docs.map(item => {
