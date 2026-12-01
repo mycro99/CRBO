@@ -17,7 +17,25 @@ button.secondary{background:white;border-color:#93a9b7;color:var(--blue)}button:
 button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid #186da7;outline-offset:2px}
 .notice:not(:empty){padding:.75rem;border-radius:8px;background:#e2f3fb}[data-error="true"]:not(:empty){background:#ffedef;color:var(--danger)}.negative{color:var(--danger)}
 table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:.58rem;border-bottom:1px solid var(--line)}.table-wrap{overflow-x:auto}
-summary{cursor:pointer;color:var(--blue);font-weight:750}.qr-wrap{margin-top:1rem}.qr-wrap img{width:230px;max-width:100%;display:block;margin-bottom:1rem;image-rendering:pixelated}
+summary{cursor:pointer;color:var(--blue);font-weight:750}.qr-wrap{margin-top:1rem}
 .actions{display:flex;flex-wrap:wrap;gap:.6rem}
+.oxygen-poster{max-width:520px;margin:0 auto 1rem;border:2px solid #163b49;border-radius:20px;overflow:hidden;text-align:center;background:#fffcf4;color:#163b49}
+.poster-header{padding:1.15rem .6rem .8rem}.poster-header .kicker{margin:0 0 .45rem;color:inherit}
+.poster-header h2{margin:0;font-size:clamp(1.45rem,6vw,2.4rem);line-height:1.05;letter-spacing:-.04em}
+.poster-tagline{margin:.12em 0 0;color:#006250;font-size:clamp(1.65rem,6vw,2.65rem);font-weight:900;line-height:1.05}
+.poster-art{display:block;width:100%;height:auto;aspect-ratio:3/2;object-fit:cover}
+.poster-scan{padding:.75rem .45rem .45rem}.poster-instruction{font-weight:800;font-size:clamp(1rem,3vw,1.3rem);margin-bottom:.2em}
+#qrImage{display:block;width:min(56%,230px);height:auto;aspect-ratio:1;margin:0 auto .2rem;background:#fff}
+.poster-footer{margin:0;padding:.65rem;background:#163b49;color:white;font-size:.8rem;font-weight:800;letter-spacing:.08em}
 @media(max-width:650px){.cols.stack{grid-template-columns:1fr}}
-@media print{body{background:white}main{padding:0}main>*:not(#dashboard),#dashboard>*:not(#qrPanel),#qrPanel summary,#qrPanel .actions{display:none!important}#qrPanel{border:0;text-align:center}#qrPanel img{margin:1rem auto;width:300px}}
+@page{size:A4 portrait;margin:10mm}
+@media print{
+  body{background:white}main{padding:0;max-width:none}
+  main>*:not(#dashboard),#dashboard>*:not(#qrPanel),#qrPanel summary,#qrPanel .actions{display:none!important}
+  #qrPanel{margin:0;padding:0;border:0}#qrPanel .qr-wrap{margin:0}
+  .oxygen-poster{width:100%;max-width:184mm;margin:0 auto;border:1mm solid #163b49;border-radius:4mm;break-inside:avoid;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+  .poster-header{padding:7mm 3mm 5mm}.poster-header .kicker{font-size:11pt;margin-bottom:2mm}
+  .poster-header h2{font-size:30pt}.poster-tagline{font-size:34pt}
+  .poster-scan{padding:4mm 1mm 2mm}.poster-instruction{font-size:16pt}.poster-scan p:last-child{font-size:12pt}
+  #qrImage{width:60mm}.poster-footer{font-size:11pt;padding:3mm}
+}

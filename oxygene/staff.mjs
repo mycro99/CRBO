@@ -205,7 +205,14 @@ for (const source of [setup, form]) source.addEventListener('submit', event => {
 });
 form.elements.kind.addEventListener('change', actionUi);
 $('retryAction').addEventListener('click', () => { if (queued) void commit(); });
-$('printQr').addEventListener('click', () => window.print());
+$('printQr').addEventListener('click', () => {
+  const images = $('qrPanel').querySelectorAll('img');
+  if ([...images].some(img => !img.complete || !img.naturalWidth)) {
+    status('L’affiche ou le QR n’a pas fini de charger. Attendez un instant, puis réessayez.', true);
+    return;
+  }
+  window.print();
+});
 $('rotateQr').addEventListener('click', () => {
   if (!queued && window.confirm('Remplacer ce QR ? Le code imprimé actuellement ne permettra plus de retirer des bouteilles.')) {
     void commit({ kind: 'rotate', token: randomToken(), b5: 0, b10: 0 });

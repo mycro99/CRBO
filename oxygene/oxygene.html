@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="robots" content="noindex"><title>Gestion O₂ — CRBO</title>
-  <link rel="stylesheet" href="oxygen.css">
+  <link rel="stylesheet" href="oxygen.css?v=4">
 </head>
 <body><main>
   <header><a href="../staff.html">← Espace Staff</a><p class="kicker">CS Oupeye · Logistique</p><h1>Gestion O₂</h1><p>Suivi des bouteilles pleines B5 et B10 de la réserve.</p></header>
@@ -41,10 +41,22 @@
       </form>
     </section>
     <details class="panel" id="qrPanel"><summary>QR code des retraits</summary>
-      <div class="qr-wrap"><p class="kicker">CS Oupeye · Réserve O₂</p><h2>Vous prenez une bouteille d’oxygène ?</h2>
-        <p>Scannez ce QR code et indiquez les quantités de B5 et B10 prises dans la réserve.</p>
-        <img id="qrImage" alt="QR code du formulaire de retrait des bouteilles d’oxygène">
-        <div class="actions"><button id="printQr" type="button">Imprimer le QR code</button><a class="button" id="openForm" target="_blank" rel="noopener noreferrer">Ouvrir le formulaire</a><button class="secondary" id="rotateQr" type="button">Remplacer le QR</button></div>
+      <div class="qr-wrap">
+        <div class="oxygen-poster">
+          <div class="poster-header">
+            <p class="kicker">CS OUPEYE · RÉSERVE O₂</p>
+            <h2>Une bouteille changée ?</h2>
+            <p class="poster-tagline">Hop, un scan !</p>
+          </div>
+          <img class="poster-art" src="affiche-oxygene.jpg" alt="Deux ambulanciers changent une bouteille d’oxygène à l’arrière d’une ambulance">
+          <div class="poster-scan">
+            <p class="poster-instruction">Scannez pour déclarer votre retrait</p>
+            <img id="qrImage" alt="QR code du formulaire de retrait des bouteilles d’oxygène">
+            <p>Indiquez le nombre de bouteilles <strong>B5</strong> et <strong>B10</strong> prises.</p>
+          </div>
+          <p class="poster-footer">UN SCAN ET LA RÉSERVE RESPIRE !</p>
+        </div>
+        <div class="actions"><button id="printQr" type="button">Imprimer l’affiche A4</button><a class="button" id="openForm" target="_blank" rel="noopener noreferrer">Ouvrir le formulaire</a><button class="secondary" id="rotateQr" type="button">Remplacer le QR</button></div>
       </div>
     </details>
     <section aria-labelledby="historyTitle"><h2 id="historyTitle">Derniers mouvements</h2>
@@ -52,5 +64,5 @@
       <div class="table-wrap"><table><thead><tr><th>Date</th><th>Mouvement</th><th>B5</th><th>B10</th><th>Par / motif</th></tr></thead><tbody id="history"></tbody></table></div>
     </section>
   </div>
-</main><script type="module" src="staff.mjs?v=3"></script></body>
+</main><script type="module" src="staff.mjs?v=4"></script></body>
 </html>
