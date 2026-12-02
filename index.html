@@ -719,6 +719,20 @@
       font-weight: 600;
     }
 
+    .auth-reset {
+      justify-self: end;
+      min-height: 44px;
+      padding: 8px 0;
+      color: var(--blue-dark);
+      background: transparent;
+      text-decoration: underline;
+      cursor: pointer;
+    }
+
+    .auth-reset:disabled { opacity: 0.65; cursor: wait; }
+    .auth-status { margin: 0; color: var(--green-dark); font-size: 0.85rem; line-height: 1.5; }
+    .auth-status:empty { display: none; }
+
     :focus-visible {
       outline: 3px solid rgba(0, 127, 245, 0.45);
       outline-offset: 3px;
@@ -1042,6 +1056,8 @@
           <input id="staffPassword" name="password" type="password" autocomplete="current-password" required>
         </div>
 
+        <button class="auth-reset" id="authReset" type="button">Mot de passe oublié ?</button>
+        <p class="auth-status" id="authStatus" role="status" aria-live="polite"></p>
         <p class="auth-error" id="authError" role="alert" aria-live="polite"></p>
         <button class="auth-submit" id="authSubmit" type="submit">Se connecter</button>
       </form>
@@ -1077,7 +1093,7 @@
   <!-- Firebase : configuration reprise de votre index actuel -->
   <script type="module">
     import { initializeApp } from "https://www.gstatic.com/firebasejs/9.6.8/firebase-app.js";
-    import { getAuth, signInWithEmailAndPassword } from "https://www.gstatic.com/firebasejs/9.6.8/firebase-auth.js";
+    import { getAuth, signInWithEmailAndPassword, sendPasswordResetEmail } from "https://www.gstatic.com/firebasejs/9.6.8/firebase-auth.js";
 
     const firebaseConfig = {
       apiKey: "AIzaSyBa95NS-_TApkErWgkfhTzRhOyKss5W2aU",
@@ -1091,10 +1107,12 @@
 
     const app = initializeApp(firebaseConfig);
     const auth = getAuth(app);
+    auth.languageCode = "fr";
 
     window.firebaseSignIn = (email, password) => {
       return signInWithEmailAndPassword(auth, email, password);
     };
+    window.firebaseResetPassword = email => sendPasswordResetEmail(auth, email);
   </script>
 
   <script>
@@ -1103,6 +1121,8 @@
     const authForm = document.getElementById("authForm");
     const authError = document.getElementById("authError");
     const authSubmit = document.getElementById("authSubmit");
+    const authReset = document.getElementById("authReset");
+    const authStatus = document.getElementById("authStatus");
     const emailField = document.getElementById("staffEmail");
     const organigrammeTrigger = document.getElementById("openOrganigramme");
     const organigrammeModal = document.getElementById("organigrammeModal");
@@ -1128,6 +1148,7 @@
       event.preventDefault();
       staffDestination = event.currentTarget.getAttribute("href") || "staff.html";
       authError.textContent = "";
+      authStatus.textContent = "";
       authModal.classList.add("open");
       authModal.setAttribute("aria-hidden", "false");
       document.body.classList.add("modal-open");
@@ -1140,6 +1161,7 @@
       document.body.classList.remove("modal-open");
       authForm.reset();
       authError.textContent = "";
+      authStatus.textContent = "";
     }
 
     function updateOrganigrammeZoom(centerImage = false) {
@@ -1214,10 +1236,48 @@
       }
     });
 
+    authReset.addEventListener("click", async () => {
+      if (authReset.disabled || authSubmit.disabled) return;
+      authError.textContent = "";
+      authStatus.textContent = "";
+      emailField.value = emailField.value.trim();
+      if (!emailField.reportValidity()) return;
+
+      authReset.disabled = true;
+      authSubmit.disabled = true;
+      authReset.textContent = "Envoi en cours…";
+      try {
+        if (typeof window.firebaseResetPassword !== "function") {
+          authError.textContent = "Le service de réinitialisation est en cours de chargement. Réessayez dans quelques secondes.";
+          return;
+        }
+        await window.firebaseResetPassword(emailField.value);
+        authStatus.textContent = "Si un compte est associé à cette adresse, un e-mail vous permettra de choisir un nouveau mot de passe. Vérifiez aussi vos courriers indésirables.";
+      } catch (error) {
+        if (error.code === "auth/user-not-found") {
+          authStatus.textContent = "Si un compte est associé à cette adresse, un e-mail vous permettra de choisir un nouveau mot de passe. Vérifiez aussi vos courriers indésirables.";
+        } else if (error.code === "auth/too-many-requests") {
+          authError.textContent = "Trop de tentatives. Patientez quelques minutes avant de réessayer.";
+        } else if (error.code === "auth/invalid-email") {
+          authError.textContent = "Saisissez une adresse e-mail valide.";
+          emailField.focus();
+        } else {
+          authError.textContent = "Impossible d’envoyer l’e-mail de réinitialisation. Vérifiez votre connexion et réessayez.";
+        }
+      } finally {
+        authReset.disabled = false;
+        authSubmit.disabled = false;
+        authReset.textContent = "Mot de passe oublié ?";
+      }
+    });
+
     authForm.addEventListener("submit", async event => {
       event.preventDefault();
+      if (authSubmit.disabled) return;
       authError.textContent = "";
+      authStatus.textContent = "";
       authSubmit.disabled = true;
+      authReset.disabled = true;
       authSubmit.textContent = "Connexion…";
 
       try {
@@ -1234,6 +1294,7 @@
       } catch (error) {
         authError.textContent = "Connexion refusée. Vérifiez votre e-mail et votre mot de passe.";
         authSubmit.disabled = false;
+        authReset.disabled = false;
         authSubmit.textContent = "Se connecter";
       }
     });
