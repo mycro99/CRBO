@@ -1,6 +1,8 @@
 import {CATEGORIES,EVENT_KINDS,TYRES,FIELD_LABELS,todayISO,displayDate,plateKey,deadline,vehicleSituation,overlaps} from './fleet-core.js?v=2';
+import {notifyVehicleChange,setupVehicleNotifications} from './fleet-notifications.js?v=1';
 import {escapeHTML as e,friendlyError,downloadFile,csvText} from '../inventaire/inventory-ui.js';
 const $=id=>document.getElementById(id),number=new Intl.NumberFormat('fr-BE');
+const refreshPush=setupVehicleNotifications($('fleet-push'),$('fleet-push-status'));
 let store,user=null,state={vehicles:[],events:[],ready:false,online:false},stop=()=>{},stopHistory=()=>{},detailId='',history=[],historyReady=false,saving=false,dirty=false,handler=null,operationId='',toastTimer;
 const current=id=>state.vehicles.find(v=>v.id===id),writable=()=>Boolean(user&&state.ready&&state.online&&navigator.onLine&&!saving);
 const fold=value=>String(value??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
@@ -49,15 +51,23 @@ $('fleet-editor').addEventListener('cancel',event=>{event.preventDefault();close
 $('fleet-form').addEventListener('input',()=>{dirty=true;});
 $('fleet-form').addEventListener('submit',async event=>{
  event.preventDefault();if(!handler||saving)return;if(!writable()){$('fleet-form-error').textContent='Attendez la connexion et la synchronisation avant de valider.';return;}
- const submit=handler,data=new FormData($('fleet-form')),controls=[...$('fleet-editor-body').querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]);saving=true;updateStatus();controls.forEach(([el])=>el.disabled=true);
- try{await submit(data,operationId);dirty=false;handler=null;$('fleet-editor').close();notify('Enregistrement confirmé.');}
+ const submit=handler,author=user,submittedId=operationId,data=new FormData($('fleet-form')),controls=[...$('fleet-editor-body').querySelectorAll('input,select,textarea,button')].map(el=>[el,el.disabled]);saving=true;updateStatus();controls.forEach(([el])=>el.disabled=true);
+ try {
+  const result=await submit(data,submittedId);
+  dirty=false;handler=null;$('fleet-editor').close();notify('Enregistrement confirmé.');
+  if(result?.notifyStaff && author===user){
+   notifyVehicleChange(author,submittedId).catch(()=>{
+    if(author===user)notify('Enregistrement confirmé. L’envoi des notifications n’a pas pu être confirmé.');
+   });
+  }
+ }
  catch(error){$('fleet-form-error').textContent=friendlyError(error);}
  finally{controls.forEach(([el,disabled])=>el.disabled=disabled);saving=false;render();}
 });
 function editVehicle(v){
  const source=v||{plate:'',category:'amu',tyres:'unknown'};
  editor(v?'Modifier — '+v.plate:'Ajouter un véhicule',`<div class="form-grid">${input('plate','Plaque',source.plate,'text',`required maxlength="24" autocomplete="off" ${v?'readonly':''}`)}${select('category','Catégorie',CATEGORIES,source.category)}${input('usage','Utilisation / affectation',source.usage,'text','maxlength="100" placeholder="Ex. véhicule de réserve"')}${input('location','Localisation habituelle',source.location,'text','maxlength="160" placeholder="Centre de secours, garage…"')}${input('model','Marque / modèle',source.model,'text','maxlength="120"')}${input('km','Kilométrage',source.km,'number','min="0" max="9999999" step="1" inputmode="numeric"')}${input('inspectionDate','Prochain contrôle technique',source.inspectionDate,'date')}${input('fuelDate','Carte carburant : date de validité',source.fuelDate,'date')}${select('tyres','Pneus montés',TYRES,source.tyres)}${input('tyresDate','Dernier changement de pneus',source.tyresDate,'date')}${input('tablet','Identifiant de la tablette',source.tablet,'text','maxlength="100"')}${input('radio','ISSI / identifiant radio',source.radio,'text','maxlength="100"')}<label class="full">Remarques<textarea name="notes" rows="3" maxlength="2000">${e(source.notes||'')}</textarea></label>${v?'<label class="checkbox-label full"><input type="checkbox" name="allowKmCorrection">Autoriser une correction à la baisse du kilométrage</label><p class="muted full">La plaque identifie cette fiche. Pour une autre plaque, créez une nouvelle fiche ; l’ancienne peut être archivée sans perdre son historique.</p>':''}</div>`,async(fd,id)=>{
-  const data=Object.fromEntries(fd);await store.saveVehicle(data,{id:v?.id||plateKey(data.plate),create:!v,expectedRevision:v?.revision||0,allowKmCorrection:fd.has('allowKmCorrection')},id);
+  const data=Object.fromEntries(fd);return store.saveVehicle(data,{id:v?.id||plateKey(data.plate),create:!v,expectedRevision:v?.revision||0,allowKmCorrection:fd.has('allowKmCorrection')},id);
  });
 }
 function editEvent(v,event=null){
@@ -113,4 +123,4 @@ for(const id of ['fleet-search','fleet-category','fleet-filter'])$(id).addEventL
 document.querySelector('.fleet-summary').addEventListener('click',event=>{const b=event.target.closest('[data-filter]');if(b){$('fleet-filter').value=b.dataset.filter;render();}});
 $('fleet-export').addEventListener('click',()=>{if(!user||!state.ready)return;const rows=[['Plaque','Catégorie','Utilisation','Localisation habituelle','Situation','Lieu actuel','Modèle','Km','Contrôle technique','Validité carte carburant','Pneus','Changement pneus','Tablette','Radio / ISSI','Remarques','Archivé'],...state.vehicles.map(v=>{const s=vehicleSituation(v,state.events);return [v.plate,CATEGORIES[v.category],v.usage,v.location,s.label,s.location,v.model,v.km,v.inspectionDate,v.fuelDate,TYRES[v.tyres],v.tyresDate,v.tablet,v.radio,v.notes,v.active===false?'oui':'non'];})];downloadFile('vehicules-'+todayISO()+'.csv',csvText(rows),'text/csv;charset=utf-8');});
 window.addEventListener('beforeunload',event=>{if(saving||dirty){event.preventDefault();event.returnValue='';}});window.addEventListener('online',render);window.addEventListener('offline',render);window.addEventListener('focus',render);
-async function start(){try{const client=await import('./firebase-client.js?v=3');store=client.store;store.subscribe(next=>{state=next;render();});client.watchAuth(next=>{stop();closeDetail();user=next;state={vehicles:[],events:[],ready:false,online:false};$('fleet-body').innerHTML='';if($('fleet-editor').open)$('fleet-editor').close();handler=null;dirty=false;$('fleet-editor-body').replaceChildren();$('fleet-user').textContent=next?.email||'';$('fleet-count').textContent=next?'Chargement…':'Connexion staff requise';if(!next){$('fleet-error').innerHTML='Connexion staff requise. <a href="../index.html">Se connecter depuis l’accueil</a>';$('fleet-error').hidden=false;$('fleet-body').innerHTML='<tr><td colspan="7" class="empty">Connectez-vous avec votre compte staff pour consulter les véhicules.</td></tr>';for(const id of ['fleet-total','fleet-unavailable','fleet-due','fleet-planned'])$(id).textContent='—';updateStatus();return;}$('fleet-error').hidden=true;stop=store.start(showError);});}catch(error){showError(error);}}start();
+async function start(){try{const client=await import('./firebase-client.js?v=4');store=client.store;store.subscribe(next=>{state=next;render();});client.watchAuth(next=>{stop();closeDetail();user=next;void refreshPush(next);state={vehicles:[],events:[],ready:false,online:false};$('fleet-body').innerHTML='';if($('fleet-editor').open)$('fleet-editor').close();handler=null;dirty=false;$('fleet-editor-body').replaceChildren();$('fleet-user').textContent=next?.email||'';$('fleet-count').textContent=next?'Chargement…':'Connexion staff requise';if(!next){$('fleet-error').innerHTML='Connexion staff requise. <a href="../index.html">Se connecter depuis l’accueil</a>';$('fleet-error').hidden=false;$('fleet-body').innerHTML='<tr><td colspan="7" class="empty">Connectez-vous avec votre compte staff pour consulter les véhicules.</td></tr>';for(const id of ['fleet-total','fleet-unavailable','fleet-due','fleet-planned'])$(id).textContent='—';updateStatus();return;}$('fleet-error').hidden=true;stop=store.start(showError);});}catch(error){showError(error);}}start();

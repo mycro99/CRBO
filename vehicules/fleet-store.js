@@ -21,21 +21,21 @@ export function createFleetStore(sdk,db,auth){
   assertWrite();const owner=auth.currentUser.uid,user=auth.currentUser.email||owner;
   const id=options.id,ref=doc(db,'vehicles',id),auditRef=doc(db,'vehicleEvents','log-'+operationId);
   return runTransaction(db,async transaction=>{
-   assertWrite(owner);const done=await transaction.get(auditRef);if(done.exists()){if(done.data().vehicleId!==id)throw new Error('Identifiant de validation déjà utilisé.');return {alreadyApplied:true};}
+   assertWrite(owner);const done=await transaction.get(auditRef);if(done.exists()){if(done.data().vehicleId!==id)throw new Error('Identifiant de validation déjà utilisé.');return {alreadyApplied:true,notifyStaff:done.data().action!=='Véhicule ajouté'};}
    const snapshot=await transaction.get(ref),raw=snapshot.exists()?snapshot.data():null;
    if(options.create&&raw)throw new Error('Cette plaque possède déjà une fiche. Consultez aussi les véhicules archivés.');
    if(!options.create&&!raw)throw new Error('Le véhicule n’existe plus.');
    const plan=planVehicle(raw,input,options),stamp=serverTimestamp();
    transaction.set(ref,{...plan.patch,updatedAt:stamp,updatedBy:user,...(!raw?{createdAt:stamp,createdBy:user}:{})},{merge:true});
    transaction.set(auditRef,{vehicleId:id,kind:'record',open:false,action:raw?'Fiche modifiée':'Véhicule ajouté',changes:plan.changes,createdAt:stamp,by:user});
-   return {id};
+   return {id,notifyStaff:Boolean(raw && plan.changes.length)};
   });
  }
  async function saveEvent(vehicleId,operation,operationId){
   assertWrite();const owner=auth.currentUser.uid,user=auth.currentUser.email||owner;
   const ref=doc(db,'vehicles',vehicleId),eventId=operation.id||'event-'+operationId,eventRef=doc(db,'vehicleEvents',eventId),auditRef=doc(db,'vehicleEvents','log-'+operationId);
   return runTransaction(db,async transaction=>{
-   assertWrite(owner);const done=await transaction.get(auditRef);if(done.exists()){if(done.data().vehicleId!==vehicleId)throw new Error('Identifiant de validation déjà utilisé.');return {alreadyApplied:true};}
+   assertWrite(owner);const done=await transaction.get(auditRef);if(done.exists()){if(done.data().vehicleId!==vehicleId)throw new Error('Identifiant de validation déjà utilisé.');return {alreadyApplied:true,notifyStaff:done.data().action!=='Véhicule ajouté'};}
    const vehicle=await transaction.get(ref),event=await transaction.get(eventRef),raw=vehicle.exists()?vehicle.data():null;
    checkRevision(raw,operation.expectedVehicleRevision);
    if(raw.active===false)throw new Error('Réactivez le véhicule avant de modifier son suivi.');
@@ -46,18 +46,18 @@ export function createFleetStore(sdk,db,auth){
    transaction.set(ref,{revision:raw.revision+1,openEventCount:Math.max(0,count+(operation.type==='create'?1:before.open&&patch.open===false?-1:0)),updatedAt:stamp,updatedBy:user},{merge:true});
    transaction.set(eventRef,{...patch,vehicleId,updatedAt:stamp,updatedBy:user,...(!before?{createdAt:stamp,createdBy:user}:{}),...(patch.open===false?{closedAt:stamp}:{})},{merge:true});
    transaction.set(auditRef,{vehicleId,kind:'record',open:false,action:{create:'Suivi enregistré',edit:'Suivi modifié',return:'Retour / fin confirmé',cancel:'Suivi annulé'}[operation.type],episodeId:eventId,createdAt:stamp,by:user});
-   return {id:eventId};
+   return {id:eventId,notifyStaff:true};
   });
  }
  async function setActive(id,active,revision,operationId){
   assertWrite();const owner=auth.currentUser.uid,user=auth.currentUser.email||owner,ref=doc(db,'vehicles',id),auditRef=doc(db,'vehicleEvents','log-'+operationId);
   return runTransaction(db,async transaction=>{
-   assertWrite(owner);const done=await transaction.get(auditRef);if(done.exists()){if(done.data().vehicleId!==id)throw new Error('Identifiant de validation déjà utilisé.');return {alreadyApplied:true};}
+   assertWrite(owner);const done=await transaction.get(auditRef);if(done.exists()){if(done.data().vehicleId!==id)throw new Error('Identifiant de validation déjà utilisé.');return {alreadyApplied:true,notifyStaff:done.data().action!=='Véhicule ajouté'};}
    const snapshot=await transaction.get(ref),raw=snapshot.exists()?snapshot.data():null;checkRevision(raw,revision);
    if(!Number.isSafeInteger(raw.openEventCount)||raw.openEventCount<0)throw new Error('Compteur de suivis invalide. Aucune modification automatique autorisée.');
    if(!active&&raw.openEventCount>0)throw new Error('Clôturez ou annulez les suivis ouverts avant d’archiver ce véhicule.');
    const stamp=serverTimestamp();transaction.set(ref,{active,revision:raw.revision+1,updatedAt:stamp,updatedBy:user},{merge:true});
-   transaction.set(auditRef,{vehicleId:id,kind:'record',open:false,action:active?'Véhicule réactivé':'Véhicule archivé',createdAt:stamp,by:user});return {id};
+   transaction.set(auditRef,{vehicleId:id,kind:'record',open:false,action:active?'Véhicule réactivé':'Véhicule archivé',createdAt:stamp,by:user});return {id,notifyStaff:true};
   });
  }
  async function deleteArchivedVehicle(id,revision,createdAt){
