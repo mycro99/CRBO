@@ -20,7 +20,7 @@ function requestNotificationUrl(value){
 
 self.addEventListener('push',event=>{
   let data={};try{data=event.data?.json()||{};}catch{}
-  event.waitUntil(self.registration.showNotification(data.title||'CRBO — Demande de matériel',{body:data.body||'Une nouvelle demande de matériel est disponible.',icon:new URL('./icons/icon-192.png',BASE_URL).href,badge:new URL('./icons/icon-192.png',BASE_URL).href,tag:data.tag||'crbo-material-request',data:{url:requestNotificationUrl(data.url)}}));
+  event.waitUntil(self.registration.showNotification(data.title||'CRBO — Demande de matériel',{body:data.body||'Une nouvelle demande de matériel est disponible.',icon:new URL('./icons/icon-192.png',BASE_URL).href,badge:new URL('./icons/notification-badge-ambulance.png',BASE_URL).href,tag:data.tag||'crbo-material-request',data:{url:requestNotificationUrl(data.url)}}));
 });
 self.addEventListener('notificationclick',event=>{
   event.notification.close();const url=requestNotificationUrl(event.notification.data?.url);
